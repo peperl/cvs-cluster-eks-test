@@ -1,0 +1,422 @@
+---
+# ==============================================================================
+# Azure Arc and Defender Deployment Playbook
+# ==============================================================================
+# Step 1: Install AWS CLI, kubectl, Azure CLI
+# Step 2: Verify AWS credentials from Vault work correctly
+# Step 3: Generate kubeconfig and test kubectl connection to EKS
+# Step 4: Configure Azure credentials and login
+# Step 5: Register EKS cluster to Azure Arc
+# Step 6: Deploy Microsoft Defender for Containers (auto-deploys Azure Policy)
+# Step 7: Verify Azure Policy extension (auto-deployed by Defender)
+# ==============================================================================
+
+- name: Test and Deploy Azure Arc and Defender for EKS Cluster
+  hosts: "{{ target_host | default('all') }}"
+  connection: local
+  gather_facts: true
+
+  vars:
+    test_mode: true
+    kubeconfig_path: "/tmp/kubeconfig-{{ cluster_name }}"
+
+  pre_tasks:
+    - name: Display test configuration
+      ansible.builtin.debug:
+        msg:
+          - "=== CLI Tools Installation and Credentials Test ==="
+          - "Cluster: {{ cluster_name | default('NOT_SET') }}"
+          - "AWS Region: {{ region | default('NOT_SET') }}"
+          - "Cluster ARN: {{ cluster_arn | default('NOT_SET') }}"
+
+    - name: Validate required AWS variables from Terraform
+      ansible.builtin.assert:
+        that:
+          - cluster_name is defined
+          - cluster_arn is defined
+          - region is defined
+          - aws_access_key_id is defined
+          - aws_secret_access_key is defined
+          - aws_session_token is defined
+        fail_msg: "Missing required AWS variables. Ensure Terraform passes credentials
+          via AAP host variables."
+        quiet: false
+
+    - name: Validate required Azure variables from Terraform
+      ansible.builtin.assert:
+        that:
+          - azure_client_id is defined
+          - azure_service_principal_certificate is defined
+          - azure_tenant_id is defined
+          - azure_subscription_id is defined
+          - azure_resource_group is defined
+          - azure_location is defined
+          - azure_law_workspace is defined
+        fail_msg: "Missing required Azure variables. Ensure Terraform passes credentials
+          via AAP extra_vars."
+        quiet: false
+
+  tasks:
+    # ==========================================================================
+    # STEP 1: Install CLI Tools
+    # ==========================================================================
+
+    - name: "STEP 1: Install CLI tools (AWS CLI, kubectl, Azure CLI)"
+      ansible.builtin.debug:
+        msg: "=== Installing CLI Tools ==="
+
+    - name: Check if AWS CLI is already installed
+      ansible.builtin.command: aws --version
+      register: aws_cli_check
+      changed_when: false
+      failed_when: false
+      environment:
+        PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+
+    - name: Display AWS CLI status
+      ansible.builtin.debug:
+        msg: "AWS CLI {{ 'already installed: ' + aws_cli_check.stdout if
+          aws_cli_check.rc == 0 else 'NOT installed - will install' }}"
+
+    - name: Install AWS CLI v2
+      when: aws_cli_check.rc != 0
+      block:
+        - name: Create temporary directory for AWS CLI installation
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: .aws-cli
+          register: aws_cli_temp_dir
+
+        - name: Download AWS CLI v2 installer
+          ansible.builtin.get_url:
+            url: "https://awscli.amazonaws.com/awscli-exe-linux-{{ ansible_machine }}.zip"
+            dest: "{{ aws_cli_temp_dir.path }}/awscliv2.zip"
+            mode: "0644"
+            timeout: 60
+
+        - name: Unzip AWS CLI installer
+          ansible.builtin.unarchive:
+            src: "{{ aws_cli_temp_dir.path }}/awscliv2.zip"
+            dest: "{{ aws_cli_temp_dir.path }}"
+            remote_src: true
+
+        - name: Install AWS CLI v2
+          ansible.builtin.command:
+            cmd: "{{ aws_cli_temp_dir.path }}/aws/install --install-dir {{ ansible_env.HOME
+              }}/.local/aws-cli --bin-dir {{ ansible_env.HOME }}/.local/bin
+              --update"
+          register: aws_cli_install
+          changed_when: aws_cli_install.rc == 0
+
+        - name: Clean up AWS CLI installation files
+          ansible.builtin.file:
+            path: "{{ aws_cli_temp_dir.path }}"
+            state: absent
+
+    - name: Verify AWS CLI installation
+      ansible.builtin.command: aws --version
+      register: aws_cli_version
+      changed_when: false
+      environment:
+        PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+
+    - name: Display AWS CLI version
+      ansible.builtin.debug:
+        msg: "✓ AWS CLI installed: {{ aws_cli_version.stdout }}"
+
+    - name: Check if kubectl is already installed
+      ansible.builtin.command: kubectl version --client --output=yaml
+      register: kubectl_check
+      changed_when: false
+      failed_when: false
+      environment:
+        PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+
+    - name: Display kubectl status
+      ansible.builtin.debug:
+        msg: "kubectl {{ 'already installed' if kubectl_check.rc == 0 else 'NOT
+          installed - will install' }}"
+
+    - name: Install kubectl
+      when: kubectl_check.rc != 0
+      block:
+        - name: Ensure .local/bin directory exists
+          ansible.builtin.file:
+            path: "{{ ansible_env.HOME }}/.local/bin"
+            state: directory
+            mode: "0755"
+
+        - name: Download kubectl binary
+          ansible.builtin.get_url:
+            url: "https://s3.us-west-2.amazonaws.com/amazon-eks/1.32.0/2025-01-17/bin/linux\
+              /amd64/kubectl"
+            dest: "{{ ansible_env.HOME }}/.local/bin/kubectl"
+            mode: "0755"
+            timeout: 60
+
+    - name: Verify kubectl installation
+      ansible.builtin.command: kubectl version --client --output=yaml
+      register: kubectl_version
+      changed_when: false
+      environment:
+        PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+
+    - name: Display kubectl version
+      ansible.builtin.debug:
+        msg: "✓ kubectl installed: {{ (kubectl_version.stdout |
+          from_yaml).clientVersion.gitVersion }}"
+
+    - name: Check if Azure CLI is already installed
+      ansible.builtin.command: az --version
+      register: az_cli_check
+      changed_when: false
+      failed_when: false
+      environment:
+        PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+
+    - name: Display Azure CLI status
+      ansible.builtin.debug:
+        msg: "Azure CLI {{ 'already installed' if az_cli_check.rc == 0 else 'NOT
+          installed - will install' }}"
+
+    - name: Install Azure CLI
+      when: az_cli_check.rc != 0
+      block:
+        - name: Download Azure CLI install script
+          ansible.builtin.get_url:
+            url: https://aka.ms/InstallAzureCLIDeb
+            dest: /tmp/install_az_cli.sh
+            mode: "0755"
+            timeout: 60
+
+        - name: Install Azure CLI using official script
+          ansible.builtin.command: bash /tmp/install_az_cli.sh
+          register: az_cli_install
+          changed_when: az_cli_install.rc == 0
+          become: true
+
+        - name: Clean up Azure CLI installation script
+          ansible.builtin.file:
+            path: /tmp/install_az_cli.sh
+            state: absent
+
+    - name: Verify Azure CLI installation
+      ansible.builtin.command: az version --output yaml
+      register: az_cli_version
+      changed_when: false
+      environment:
+        PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+
+    - name: Display Azure CLI version
+      ansible.builtin.debug:
+        msg: "✓ Azure CLI installed: {{ (az_cli_version.stdout | from_yaml)['azure-cli']
+          }}"
+
+    # ==========================================================================
+    # STEP 2: Configure and Test AWS Credentials
+    # ==========================================================================
+
+    - name: "STEP 2: Configure AWS credentials from Vault"
+      ansible.builtin.debug:
+        msg: "=== Configuring AWS Credentials ==="
+
+    - name: Set AWS credentials environment variables
+      ansible.builtin.set_fact:
+        aws_env:
+          AWS_ACCESS_KEY_ID: "{{ aws_access_key_id }}"
+          AWS_SECRET_ACCESS_KEY: "{{ aws_secret_access_key }}"
+          AWS_SESSION_TOKEN: "{{ aws_session_token }}"
+          AWS_DEFAULT_REGION: "{{ region }}"
+          PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+      no_log: true
+
+    - name: Test AWS credentials with STS get-caller-identity
+      ansible.builtin.command: aws sts get-caller-identity --output json
+      register: sts_caller_identity
+      changed_when: false
+      environment: "{{ aws_env }}"
+
+    - name: Parse AWS caller identity
+      ansible.builtin.set_fact:
+        aws_identity: "{{ sts_caller_identity.stdout | from_json }}"
+
+    - name: Display AWS credentials verification
+      ansible.builtin.debug:
+        msg:
+          - "✓ AWS Credentials are VALID"
+          - "Account: {{ aws_identity.Account }}"
+          - "User ARN: {{ aws_identity.Arn }}"
+          - "UserId: {{ aws_identity.UserId }}"
+
+    - name: Test AWS CLI - List EKS clusters in region
+      ansible.builtin.command: aws eks list-clusters --region {{ region }} --output json
+      register: eks_clusters_list
+      changed_when: false
+      environment: "{{ aws_env }}"
+
+    - name: Display EKS clusters in region
+      ansible.builtin.debug:
+        msg: "EKS Clusters in {{ region }}: {{ (eks_clusters_list.stdout |
+          from_json).clusters }}"
+
+    - name: Verify target EKS cluster exists
+      ansible.builtin.assert:
+        that:
+          - cluster_name in (eks_clusters_list.stdout | from_json).clusters
+        success_msg: "✓ Target cluster '{{ cluster_name }}' found in region {{ region }}"
+        fail_msg: "✗ Target cluster '{{ cluster_name }}' NOT found in region {{ region
+          }}"
+
+    # ==========================================================================
+    # STEP 3: Generate kubeconfig and test kubectl connection to EKS cluster
+    # ==========================================================================
+
+    - name: "STEP 3: Generate kubeconfig and test kubectl connection"
+      ansible.builtin.debug:
+        msg: "=== Testing kubectl connection to EKS cluster ==="
+
+    - name: Set kubeconfig path
+      ansible.builtin.set_fact:
+        kubeconfig_path: "/tmp/kubeconfig-{{ cluster_name }}"
+
+    - name: Remove existing kubeconfig if present
+      ansible.builtin.file:
+        path: "{{ kubeconfig_path }}"
+        state: absent
+
+    - name: Generate kubeconfig using aws eks update-kubeconfig
+      ansible.builtin.command:
+        cmd: "aws eks update-kubeconfig --name {{ cluster_name }} --region {{ region }}
+          --kubeconfig {{ kubeconfig_path }}"
+      register: kubeconfig_result
+      environment: "{{ aws_env }}"
+      changed_when: kubeconfig_result.rc == 0
+
+    - name: Display kubeconfig generation result
+      ansible.builtin.debug:
+        msg: "✓ {{ kubeconfig_result.stderr }}"
+
+    - name: Get current kubeconfig context
+      ansible.builtin.command:
+        cmd: "kubectl config current-context --kubeconfig {{ kubeconfig_path }}"
+      register: current_context
+      changed_when: false
+      environment: "{{ aws_env }}"
+
+    - name: Display kubeconfig context
+      ansible.builtin.debug:
+        msg: "✓ Kubeconfig context: {{ current_context.stdout }}"
+
+    - name: Test kubectl connection - get cluster nodes
+      ansible.builtin.command:
+        cmd: "kubectl get nodes --kubeconfig {{ kubeconfig_path }} --request-timeout 30s
+          --output wide"
+      register: kubectl_nodes
+      environment: "{{ aws_env }}"
+      changed_when: false
+      retries: 3
+      delay: 5
+      until: kubectl_nodes.rc == 0
+
+    - name: Display EKS cluster nodes
+      ansible.builtin.debug:
+        msg: "{{ kubectl_nodes.stdout_lines }}"
+
+    - name: Test kubectl connection - get cluster info
+      ansible.builtin.command:
+        cmd: "kubectl cluster-info --kubeconfig {{ kubeconfig_path }}"
+      register: cluster_info
+      environment: "{{ aws_env }}"
+      changed_when: false
+
+    - name: Display cluster info
+      ansible.builtin.debug:
+        msg: "{{ cluster_info.stdout_lines }}"
+
+    # ==========================================================================
+    # STEP 4: Configure Azure credentials and login
+    # ==========================================================================
+
+    - name: "STEP 4: Configure Azure credentials and login"
+      ansible.builtin.debug:
+        msg: "=== Configuring Azure Credentials ==="
+
+    - name: Configure Azure credentials
+      ansible.builtin.include_role:
+        name: azure_login
+
+    # ==========================================================================
+    # STEP 5: Register EKS cluster to Azure Arc
+    # ==========================================================================
+
+    - name: "STEP 5: Register EKS cluster to Azure Arc"
+      ansible.builtin.debug:
+        msg: "=== Registering EKS cluster to Azure Arc ==="
+
+    - name: Register cluster to Azure Arc
+      ansible.builtin.include_role:
+        name: azure_arc_connect
+
+    # ==========================================================================
+    # STEP 6: Deploy Microsoft Defender for Containers
+    # ==========================================================================
+
+    - name: "STEP 6: Deploy Microsoft Defender for Containers"
+      ansible.builtin.debug:
+        msg: "=== Deploying Microsoft Defender (auto-deploys Azure Policy) ==="
+
+    - name: Deploy Defender extension
+      ansible.builtin.include_role:
+        name: azure_defender_deploy
+
+    # ==========================================================================
+    # STEP 7: Verify Azure Policy extension (auto-deployed by Defender)
+    # ==========================================================================
+
+    - name: "STEP 7: Verify Azure Policy extension"
+      ansible.builtin.debug:
+        msg: "=== Verifying Azure Policy (auto-deployed by Defender) ==="
+
+    - name: Verify Azure Policy
+      ansible.builtin.include_role:
+        name: azure_policy_deploy
+
+    # ==========================================================================
+    # STEP 8: Final Deployment Summary
+    # ==========================================================================
+
+    - name: "STEP 8: Final deployment summary"
+      ansible.builtin.debug:
+        msg:
+          - "=== Full Deployment COMPLETED Successfully ==="
+          - ""
+          - "✓ AWS CLI:    {{ aws_cli_version.stdout }}"
+          - "✓ kubectl:    {{ (kubectl_version.stdout |
+            from_yaml).clientVersion.gitVersion }}"
+          - "✓ Azure CLI:  {{ (az_cli_version.stdout | from_yaml)['azure-cli']
+            }}"
+          - ""
+          - "✓ AWS Account: {{ aws_identity.Account }}"
+          - "✓ AWS Region:  {{ region }}"
+          - "✓ EKS Cluster: {{ cluster_name }}"
+          - "✓ Kubeconfig: {{ kubeconfig_path }}"
+          - "✓ kubectl connection to cluster: SUCCESSFUL"
+          - ""
+          - "✓ Azure Arc:     REGISTERED"
+          - "✓ Defender:      DEPLOYED"
+          - "✓ Azure Policy:  VERIFIED (auto-deployed by Defender)"
+          - ""
+          - "All components deployed successfully!"
+
+  post_tasks:
+    # ==========================================================================
+    # Cleanup: Remove temporary certificate file
+    # ==========================================================================
+
+    - name: Remove Azure service principal certificate temporary directory
+      ansible.builtin.file:
+        path: "{{ azure_cert_temp_dir }}"
+        state: absent
+      no_log: true
+      when: azure_cert_temp_dir is defined
+      ignore_errors: true

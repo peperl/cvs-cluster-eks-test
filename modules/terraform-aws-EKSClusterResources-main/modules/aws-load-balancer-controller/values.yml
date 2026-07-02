@@ -1,0 +1,18 @@
+---
+clusterName: ${cluster_name}
+vpcId: ${vpc_id}
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+  annotations:
+    eks.amazonaws.com/role-arn: "${aws_irsa}"
+    eks.amazonaws.com/sts-regional-endpoints: "true"
+
+nodeSelector:
+  eks.amazonaws.com/capacityType: ON_DEMAND
+
+enableServiceMutatorWebhook: false
+
+ingressClassConfig:
+  default: true

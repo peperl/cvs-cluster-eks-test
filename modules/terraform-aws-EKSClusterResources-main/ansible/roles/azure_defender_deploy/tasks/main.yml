@@ -1,0 +1,93 @@
+---
+# ==============================================================================
+# Role: azure_defender_deploy
+# ==============================================================================
+# Deploys Microsoft Defender for Containers extension to Arc-enabled cluster
+# ==============================================================================
+
+- name: Set Azure Arc cluster name (use EKS cluster name directly)
+  ansible.builtin.set_fact:
+    arc_cluster_name: "{{ cluster_name }}"
+    defender_extension_name: "microsoft.azuredefender.kubernetes"
+
+- name: Install Azure CLI k8s-extension extension
+  ansible.builtin.command:
+    cmd: "az extension add --name k8s-extension --upgrade --yes"
+  register: k8s_ext_install
+  changed_when: "'Successfully installed' in k8s_ext_install.stdout or 'already
+    installed' in k8s_ext_install.stdout"
+  failed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Display Defender deployment details
+  ansible.builtin.debug:
+    msg:
+      - "Deploying Microsoft Defender for Containers"
+      - "Arc Cluster: {{ arc_cluster_name }}"
+      - "Extension Name: {{ defender_extension_name }}"
+      - "Resource Group: {{ azure_resource_group }}"
+      - "Log Analytics Workspace: {{ azure_law_workspace }}"
+
+- name: Check if Defender extension is already deployed
+  ansible.builtin.command:
+    cmd: "az k8s-extension show --name {{ defender_extension_name }} --cluster-type
+      connectedClusters --cluster-name {{ arc_cluster_name }} --resource-group
+      {{ azure_resource_group }} --output json"
+  register: defender_check
+  changed_when: false
+  failed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Deploy Defender extension
+  when: defender_check.rc != 0
+  block:
+    - name: Create Defender for Containers extension
+      ansible.builtin.command:
+        cmd: "az k8s-extension create --name {{ defender_extension_name }}
+          --extension-type microsoft.azuredefender.kubernetes --cluster-type
+          connectedClusters --cluster-name {{ arc_cluster_name }}
+          --resource-group {{ azure_resource_group }} --configuration-settings
+          logAnalyticsWorkspaceResourceID={{ azure_law_workspace }}"
+      register: defender_deploy
+      environment: "{{ azure_env }}"
+      changed_when: defender_deploy.rc == 0
+      async: 600
+      poll: 15
+
+    - name: Display Defender deployment result
+      ansible.builtin.debug:
+        msg: "✓ Microsoft Defender for Containers extension deployed successfully"
+
+- name: Defender extension already exists
+  ansible.builtin.debug:
+    msg: "✓ Microsoft Defender extension already deployed - skipping"
+  when: defender_check.rc == 0
+
+- name: Wait for extension to be fully provisioned
+  ansible.builtin.pause:
+    seconds: 60
+  when: defender_check.rc != 0
+
+- name: Verify Defender extension status
+  ansible.builtin.command:
+    cmd: "az k8s-extension show --name {{ defender_extension_name }} --cluster-type
+      connectedClusters --cluster-name {{ arc_cluster_name }} --resource-group
+      {{ azure_resource_group }} --output json"
+  register: defender_status
+  changed_when: false
+  environment: "{{ azure_env }}"
+  retries: 10
+  delay: 20
+  until: defender_status.rc == 0
+
+- name: Parse Defender status
+  ansible.builtin.set_fact:
+    defender_info: "{{ defender_status.stdout | from_json }}"
+
+- name: Display Defender extension status
+  ansible.builtin.debug:
+    msg:
+      - "Microsoft Defender Extension Status:"
+      - "  Name: {{ defender_info.name }}"
+      - "  Provisioning State: {{ defender_info.provisioningState }}"
+      - "  Install State: {{ defender_info.installState | default('N/A') }}"

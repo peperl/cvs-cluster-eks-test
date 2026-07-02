@@ -1,0 +1,36 @@
+---
+# To install Cluster Agent
+installClusterAgent: true
+
+# To install InfraViz
+installInfraViz: true
+
+# AppDynamics controller info
+controllerInfo:
+  url: https://${appdynamics_account}.saas.appdynamics.com:443
+  account: ${appdynamics_account}
+  accessKey: ${appdynamics_token}
+  globalAccount: ${appdynamics_global_account}
+
+# Cluster agent config
+clusterAgent:
+  nsToMonitorRegex: .*
+  appName: ${cluster_name}
+
+# InfraViz config
+infraViz:
+  nodeOS: "linux"
+  enableMasters: false
+  stdoutLogging: false
+  enableContainerHostId: true
+  enableServerViz: true
+  enableDockerViz: false
+  runAsUser: 1001
+  runAsGroup: 1001 # Netviz config
+netViz:
+  enabled: true
+  netVizPort: 3892
+
+imageInfo:
+  machineAgentTag: 23.12.0
+  netvizTag: 23.5.0

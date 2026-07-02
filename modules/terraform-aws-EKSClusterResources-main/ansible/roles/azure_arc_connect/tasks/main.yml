@@ -1,0 +1,98 @@
+---
+# ==============================================================================
+# Role: azure_arc_connect
+# ==============================================================================
+# Registers EKS cluster to Azure Arc
+# ==============================================================================
+
+- name: Set Azure Arc cluster name (use EKS cluster name directly)
+  ansible.builtin.set_fact:
+    arc_cluster_name: "{{ cluster_name }}"
+
+- name: Install Azure CLI connectedk8s extension
+  ansible.builtin.command:
+    cmd: "az extension add --name connectedk8s --upgrade --yes"
+  register: az_ext_install
+  changed_when: "'Successfully installed' in az_ext_install.stdout or 'already installed' in az_ext_install.stdout"
+  failed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Register required Azure resource providers
+  ansible.builtin.command:
+    cmd: "az provider register --namespace {{ item }} --wait"
+  loop:
+    - Microsoft.Kubernetes
+    - Microsoft.KubernetesConfiguration
+    - Microsoft.ExtendedLocation
+  register: provider_register
+  changed_when: provider_register.rc == 0
+  failed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Convert shared_tags to Azure CLI format
+  ansible.builtin.set_fact:
+    azure_tags: >-
+      {% for key, value in shared_tags.items() %}"{{ key }}={{ value }}"{% if
+      not loop.last %} {% endif %}{% endfor %}
+  when: shared_tags is defined and shared_tags | length > 0
+
+- name: Display Azure Arc registration details
+  ansible.builtin.debug:
+    msg:
+      - "Registering EKS cluster to Azure Arc"
+      - "Arc Cluster Name: {{ arc_cluster_name }}"
+      - "Resource Group: {{ azure_resource_group }}"
+      - "Location: {{ azure_location }}"
+      - "Tags: {{ azure_tags | default('none') }}"
+
+- name: Check if cluster is already registered to Azure Arc
+  ansible.builtin.command:
+    cmd: "az connectedk8s show --name {{ arc_cluster_name }} --resource-group {{
+      azure_resource_group }} --output json"
+  register: arc_check
+  changed_when: false
+  failed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Register EKS cluster to Azure Arc
+  when: arc_check.rc != 0
+  block:
+    - name: Run az connectedk8s connect
+      ansible.builtin.command:
+        cmd: "az connectedk8s connect --name {{ arc_cluster_name }} --resource-group {{
+          azure_resource_group }} --location {{ azure_location }} --tags {{
+          azure_tags | default('') }} --kube-config {{ kubeconfig_path }}"
+      register: arc_connect
+      environment: "{{ azure_env | combine(aws_env) }}"
+      changed_when: arc_connect.rc == 0
+      async: 600
+      poll: 10
+
+    - name: Display Arc registration result
+      ansible.builtin.debug:
+        msg: "✓ EKS cluster successfully registered to Azure Arc"
+
+- name: Cluster already registered
+  ansible.builtin.debug:
+    msg: "✓ Cluster already registered to Azure Arc - skipping registration"
+  when: arc_check.rc == 0
+
+- name: Verify Azure Arc registration
+  ansible.builtin.command:
+    cmd: "az connectedk8s show --name {{ arc_cluster_name }} --resource-group {{
+      azure_resource_group }} --output json"
+  register: arc_status
+  changed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Parse Arc status
+  ansible.builtin.set_fact:
+    arc_info: "{{ arc_status.stdout | from_json }}"
+
+- name: Display Arc registration status
+  ansible.builtin.debug:
+    msg:
+      - "Azure Arc Registration Status:"
+      - "  Cluster: {{ arc_info.name }}"
+      - "  Connection State: {{ arc_info.connectivityStatus }}"
+      - "  Azure Resource ID: {{ arc_info.id }}"

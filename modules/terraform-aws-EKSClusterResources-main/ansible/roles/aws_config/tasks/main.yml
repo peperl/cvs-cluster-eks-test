@@ -1,0 +1,26 @@
+---
+# ==============================================================================
+# Role: aws_config
+# ==============================================================================
+# Configures AWS credentials from Vault (passed via Terraform AAP host variables)
+# ==============================================================================
+
+- name: Set AWS credentials environment variables
+  ansible.builtin.set_fact:
+    aws_env:
+      AWS_ACCESS_KEY_ID: "{{ aws_access_key_id }}"
+      AWS_SECRET_ACCESS_KEY: "{{ aws_secret_access_key }}"
+      AWS_SESSION_TOKEN: "{{ aws_session_token }}"
+      AWS_DEFAULT_REGION: "{{ region }}"
+      PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+  no_log: true
+
+- name: Verify AWS credentials with STS get-caller-identity
+  ansible.builtin.command: aws sts get-caller-identity
+  register: sts_caller_identity
+  changed_when: false
+  environment: "{{ aws_env }}"
+
+- name: Display AWS caller identity
+  ansible.builtin.debug:
+    msg: "AWS STS Identity: {{ sts_caller_identity.stdout | from_json }}"

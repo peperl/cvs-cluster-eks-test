@@ -1,0 +1,60 @@
+---
+# ==============================================================================
+# Role: azure_login
+# ==============================================================================
+# Authenticates to Azure using service principal certificate
+# ==============================================================================
+
+- name: Set Azure credentials environment
+  ansible.builtin.set_fact:
+    azure_env:
+      AZURE_CLIENT_ID: "{{ azure_client_id }}"
+      AZURE_TENANT_ID: "{{ azure_tenant_id }}"
+      AZURE_SUBSCRIPTION_ID: "{{ azure_subscription_id }}"
+      PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.PATH }}"
+  no_log: true
+
+- name: Create temporary directory for certificate
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: azure_cert
+  register: cert_temp_dir
+
+- name: Store certificate path as fact for later cleanup
+  ansible.builtin.set_fact:
+    azure_cert_temp_dir: "{{ cert_temp_dir.path }}"
+
+- name: Write service principal certificate to temporary file
+  ansible.builtin.copy:
+    content: "{{ azure_service_principal_certificate }}"
+    dest: "{{ cert_temp_dir.path }}/sp-cert.pem"
+    mode: "0600"
+  no_log: true
+
+- name: Login to Azure using service principal certificate
+  ansible.builtin.command:
+    cmd: "az login --service-principal --username {{ azure_client_id }}
+      --certificate {{ cert_temp_dir.path }}/sp-cert.pem --tenant {{
+      azure_tenant_id }}"
+  register: az_login
+  changed_when: false
+  no_log: true
+  environment: "{{ azure_env }}"
+
+- name: Set default Azure subscription
+  ansible.builtin.command:
+    cmd: "az account set --subscription {{ azure_subscription_id }}"
+  register: az_set_subscription
+  changed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Verify Azure subscription
+  ansible.builtin.command: az account show --output yaml
+  register: az_account
+  changed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Display Azure subscription
+  ansible.builtin.debug:
+    msg: "Azure Subscription: {{ (az_account.stdout | from_yaml).name }} ({{
+      (az_account.stdout | from_yaml).id }})"

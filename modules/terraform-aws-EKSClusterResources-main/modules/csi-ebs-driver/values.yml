@@ -1,0 +1,40 @@
+---
+controller:
+  serviceAccount:
+    create: true
+    name: ebs-csi-controller-sa
+    annotations:
+      eks.amazonaws.com/role-arn: "${irsa_role}"
+  extraVolumeTags: ${shared_tags}
+
+storageClasses:
+  - name: cvs-gp3-encrypted
+    annotations:
+      storageclass.kubernetes.io/is-default-class: "true"
+    volumeBindingMode: WaitForFirstConsumer
+    reclaimPolicy: Delete
+    allowVolumeExpansion: true
+    parameters:
+      type: gp3
+      encrypted: "true"
+      kmsKeyId: ${kms_key_arn}
+  - name: cvs-gp3-encrypted-retain
+    annotations:
+      storageclass.kubernetes.io/is-default-class: "false"
+    volumeBindingMode: WaitForFirstConsumer
+    reclaimPolicy: Retain
+    allowVolumeExpansion: true
+    parameters:
+      type: gp3
+      encrypted: "true"
+      kmsKeyId: ${kms_key_arn}
+
+volumeSnapshotClasses:
+  - name: cvs-ebs-vsc
+    annotations:
+      snapshot.storage.kubernetes.io/is-default-class: "true"
+    deletionPolicy: Delete
+  - name: cvs-ebs-vsc-retain
+    annotations:
+      snapshot.storage.kubernetes.io/is-default-class: "false"
+    deletionPolicy: Retain

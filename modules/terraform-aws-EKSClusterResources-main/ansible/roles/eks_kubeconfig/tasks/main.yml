@@ -1,0 +1,51 @@
+---
+# ==============================================================================
+# Role: eks_kubeconfig
+# ==============================================================================
+# Generates kubeconfig for the EKS cluster using AWS CLI
+# ==============================================================================
+
+- name: Ensure kubeconfig directory exists
+  ansible.builtin.file:
+    path: "{{ kubeconfig_path | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Remove existing kubeconfig if present
+  ansible.builtin.file:
+    path: "{{ kubeconfig_path }}"
+    state: absent
+
+- name: Generate kubeconfig using AWS CLI
+  ansible.builtin.command:
+    cmd: "aws eks update-kubeconfig --name {{ cluster_name }} --region {{ region }}
+      --kubeconfig {{ kubeconfig_path }}"
+  register: kubeconfig_result
+  environment: "{{ aws_env }}"
+  changed_when: kubeconfig_result.rc == 0
+
+- name: Get current kubeconfig context
+  ansible.builtin.command:
+    cmd: "kubectl config current-context --kubeconfig {{ kubeconfig_path }}"
+  register: current_context
+  changed_when: false
+  environment: "{{ aws_env }}"
+
+- name: Display kubeconfig context
+  ansible.builtin.debug:
+    msg: "Kubeconfig context: {{ current_context.stdout }}"
+
+- name: Verify connection to EKS cluster
+  ansible.builtin.command:
+    cmd: "kubectl get nodes --kubeconfig {{ kubeconfig_path }} --request-timeout 30s
+      --output wide"
+  register: kubectl_nodes
+  environment: "{{ aws_env }}"
+  changed_when: false
+  retries: 3
+  delay: 5
+  until: kubectl_nodes.rc == 0
+
+- name: Display EKS cluster nodes
+  ansible.builtin.debug:
+    msg: "{{ kubectl_nodes.stdout_lines }}"

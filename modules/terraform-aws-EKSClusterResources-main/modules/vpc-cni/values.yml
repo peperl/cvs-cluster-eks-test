@@ -1,0 +1,48 @@
+---
+init:
+  image:
+    region: ${aws_region}
+
+image:
+  region: ${aws_region}
+
+env:
+  AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG: "true"
+  ENI_CONFIG_LABEL_DEF: "topology.kubernetes.io/zone"
+  ANNOTATE_POD_IP: "true"
+  # Enable prefix delegation for improved pod density on Nitro-based instances
+  # When enabled, the CNI assigns /28 IP prefixes instead of individual IPs
+  # Requires EC2 Nitro instances for optimal performance
+  ENABLE_PREFIX_DELEGATION: "${enable_prefix_delegation}"
+  # Number of /28 IP prefixes to keep ready when prefix delegation is enabled
+  # When prefix delegation is disabled, this is set to 0
+  WARM_PREFIX_TARGET: "${warm_prefix_target}"
+
+serviceAccount:
+  create: true
+  name: aws-node
+  annotations: { "eks.amazonaws.com/role-arn" : ${irsa_role} }
+
+nodeAgent:
+  enabled: true
+
+originalMatchLabels: ${resource_adoption}
+
+enableNetworkPolicy: true
+
+eniConfig:
+  create: true
+  region: ${aws_region}
+  subnets:
+    ${subnet_1_az}:
+      id: ${subnet_1}
+      securityGroups:
+        - ${node_security_group_id}
+    ${subnet_2_az}:
+      id: ${subnet_2}
+      securityGroups:
+        - ${node_security_group_id}
+    ${subnet_3_az}:
+      id: ${subnet_3}
+      securityGroups:
+        - ${node_security_group_id}

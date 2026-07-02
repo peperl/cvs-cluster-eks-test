@@ -1,0 +1,9 @@
+---
+controller:
+  serviceAccount:
+    create: "true"
+    name: efs-csi-controller-sa
+    annotations: { "eks.amazonaws.com/role-arn" : ${irsa_role} }
+  tags: ${shared_tags}
+storageClasses:
+- name: cvs-efs

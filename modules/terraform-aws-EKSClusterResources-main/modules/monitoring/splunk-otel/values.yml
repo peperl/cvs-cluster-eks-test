@@ -1,0 +1,57 @@
+---
+clusterName: ${cluster_name}
+ 
+splunkPlatform:
+  endpoint: https://${splunk_hec_destination}:8088/services/collector/event
+  insecureSkipVerify: true
+  token: ${splunk_hec_token}
+ 
+  logsEnabled: true
+  index: aws_kubernetes_events
+ 
+  metricsEnabled: true
+  metricsIndex: aws_kubernetes_metrics
+ 
+  fieldNameConvention:
+    renameFieldsSck: true
+ 
+logsEngine: otel
+ 
+logsCollection:
+  journald:
+    enabled: true
+    directory: /var/log/journal
+    units:
+      - name: kubelet
+        priority: info
+      - name: containerd
+        priority: info
+      - name: host-containerd
+        priority: info
+      - name: host-containers@admin
+        priority: info
+      - name: host-containers@control
+        priority: info
+      - name: apiserver
+        priority: info
+ 
+autodetect:
+  prometheus: true
+ 
+cloudProvider: "aws"
+distribution: "eks"
+ 
+environment: ${environment}
+ 
+readinessProbe:
+  initialDelaySeconds: 60
+livenessProbe:
+  initialDelaySeconds: 60
+ 
+agent:
+  resources:
+    limits:
+      cpu: ${splunk_otel_resources.limits.cpu}
+      memory: ${splunk_otel_resources.limits.memory}
+ 
+ 

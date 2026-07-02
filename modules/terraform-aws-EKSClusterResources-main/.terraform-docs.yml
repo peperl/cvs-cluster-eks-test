@@ -1,0 +1,148 @@
+settings:
+  required: false
+
+content: |-
+  {{ .Header }}
+  {{ include "Intro.md" }}
+
+  # Examples
+
+  ## Basic usage
+
+  ```hcl
+  {{ include "examples/basic/main.tf" }}
+
+  {{ include "examples/basic/variables.tf" }}
+
+  {{ include "examples/basic/terraform.tf" }}
+
+  {{ include "examples/basic/providers.tf" }}
+
+  {{ include "examples/basic/parameters.auto.tfvars" }}
+
+  {{ include "examples/basic/shared-tags.tf" }}
+  ```
+
+  ## Enable Prefix Delegation
+
+  ```hcl
+  {{ include "examples/enable-prefix-delegation/main.tf" }}
+
+  {{ include "examples/enable-prefix-delegation/variables.tf" }}
+
+  {{ include "examples/enable-prefix-delegation/terraform.tf" }}
+
+  {{ include "examples/enable-prefix-delegation/providers.tf" }}
+
+  {{ include "examples/enable-prefix-delegation/parameters.auto.tfvars" }}
+
+  {{ include "examples/enable-prefix-delegation/shared-tags.tf" }}
+  ```
+
+  ## Cluster upgrade
+
+  ```hcl
+  {{ include "examples/cluster_upgrade/main.tf" }}
+
+  {{ include "examples/cluster_upgrade/variables.tf" }}
+
+  {{ include "examples/cluster_upgrade/terraform.tf" }}
+
+  {{ include "examples/cluster_upgrade/providers.tf" }}
+
+  {{ include "examples/cluster_upgrade/parameters.auto.tfvars" }}
+
+  {{ include "examples/cluster_upgrade/shared-tags.tf" }}
+  ```
+
+  ## EFS CSI driver
+
+  ```hcl
+  {{ include "examples/efs-csi-driver/main.tf" }}
+
+  {{ include "examples/efs-csi-driver/efs.tf" }}
+
+  {{ include "examples/efs-csi-driver/variables.tf" }}
+
+  {{ include "examples/efs-csi-driver/terraform.tf" }}
+
+  {{ include "examples/efs-csi-driver/providers.tf" }}
+
+  {{ include "examples/efs-csi-driver/shared-tags.tf" }}
+  ```
+
+  ## S3 CSI driver
+
+  ```hcl
+  {{ include "examples/s3-csi-driver/main.tf" }}
+
+  {{ include "examples/s3-csi-driver/s3.tf" }}
+
+  {{ include "examples/s3-csi-driver/variables.tf" }}
+
+  {{ include "examples/s3-csi-driver/terraform.tf" }}
+
+  {{ include "examples/s3-csi-driver/providers.tf" }}
+
+  {{ include "examples/s3-csi-driver/shared-tags.tf" }}
+  ```
+
+  ## Availability Zone selection
+
+  ```hcl
+  {{ include "examples/az-selection/main.tf" }}
+
+  {{ include "examples/az-selection/variables.tf" }}
+
+  {{ include "examples/az-selection/terraform.tf" }}
+
+  {{ include "examples/az-selection/providers.tf" }}
+
+  {{ include "examples/az-selection/parameters.auto.tfvars" }}
+
+  {{ include "examples/az-selection/shared-tags.tf" }}
+  ```
+
+  ## Multiple clusters per workspace
+
+  ```hcl
+  {{ include "examples/multiple_clusters_per_workspace/main.tf" }}
+
+  {{ include "examples/multiple_clusters_per_workspace/variables.tf" }}
+
+  {{ include "examples/multiple_clusters_per_workspace/terraform.tf" }}
+
+  {{ include "examples/multiple_clusters_per_workspace/providers.tf" }}
+
+  {{ include "examples/multiple_clusters_per_workspace/parameters.auto.tfvars" }}
+
+  {{ include "examples/multiple_clusters_per_workspace/shared-tags.tf" }}
+  ```
+
+  ## Multiple node groups per cluster
+
+  ```hcl
+  {{ include "examples/multiple_nodegroups_per_cluster/main.tf" }}
+
+  {{ include "examples/multiple_nodegroups_per_cluster/variables.tf" }}
+
+  {{ include "examples/multiple_nodegroups_per_cluster/terraform.tf" }}
+
+  {{ include "examples/multiple_nodegroups_per_cluster/providers.tf" }}
+
+  {{ include "examples/multiple_nodegroups_per_cluster/shared-tags.tf" }}
+  ```
+
+  {{ .Requirements }}
+
+  {{ .Providers }}
+
+  {{ .Modules }}
+
+  {{ .Resources }}
+
+  {{ .Inputs }}
+
+  {{ .Outputs }}
+
+  {{ .Footer }}

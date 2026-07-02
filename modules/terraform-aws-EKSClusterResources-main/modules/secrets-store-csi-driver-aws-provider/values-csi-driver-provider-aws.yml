@@ -1,0 +1,12 @@
+---
+# Values for the AWS Secrets Manager CSI provider
+rbac:
+  serviceAccountName: secrets-provider-aws
+
+fullnameOverride: secrets-provider-aws
+
+# Values for the secrets-store-csi-driver dependency chart
+secrets-store-csi-driver:
+  syncSecret:
+    enabled: true
+  fullnameOverride: csi-secrets-store

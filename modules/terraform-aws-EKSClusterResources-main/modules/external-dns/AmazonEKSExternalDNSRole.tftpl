@@ -1,0 +1,18 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Principal": {
+                "Federated": "arn:aws:iam::${aws_account}:oidc-provider/oidc.eks.${eks_region_code}.amazonaws.com/id/${eks_cluster_uuid}"
+            },
+            "Action": "sts:AssumeRoleWithWebIdentity",
+            "Condition": {
+                "StringEquals": {
+                    "oidc.eks.${eks_region_code}.amazonaws.com/id/${eks_cluster_uuid}:sub": "system:serviceaccount:kube-system:external-dns",
+                    "oidc.eks.${eks_region_code}.amazonaws.com/id/${eks_cluster_uuid}:aud": "sts.amazonaws.com"
+                }
+            }
+        }
+    ]
+}

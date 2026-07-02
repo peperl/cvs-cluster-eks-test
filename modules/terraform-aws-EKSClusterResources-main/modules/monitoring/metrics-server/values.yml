@@ -1,0 +1,3 @@
+---
+nodeSelector:
+  eks.amazonaws.com/capacityType: ON_DEMAND

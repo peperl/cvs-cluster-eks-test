@@ -1,0 +1,29 @@
+---
+provider: aws
+
+serviceAccount:
+  create: true
+  annotations:
+    eks.amazonaws.com/role-arn: ${aws_irsa}
+    eks.amazonaws.com/sts-regional-endpoints: "true"
+  name: external-dns
+
+nodeSelector:
+  eks.amazonaws.com/capacityType: ON_DEMAND
+
+policy: upsert-only
+
+sources:
+  - ingress
+  - service
+triggerLoopOnEvent: false
+
+interval: 10m
+extraArgs:
+  - --aws-zone-type=private
+  - --zone-id-filter=${hosted_zone_id}
+  - --aws-assume-role=${cross_account_iam_role}
+  - --aws-zones-cache-duration=4h
+  - --provider-cache-time=15m
+  - --aws-batch-change-interval=10m
+  - --min-event-sync-interval=10s

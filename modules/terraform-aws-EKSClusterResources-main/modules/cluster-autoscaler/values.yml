@@ -1,0 +1,27 @@
+---
+image:
+  tag: v${image_tag}
+
+extraArgs:
+  skip-nodes-with-system-pods: "true"
+  balance-similar-node-groups: "true"
+  skip-nodes-with-local-storage: "true"
+  expander: "least-waste"
+
+awsRegion: ${aws_region}
+
+autoDiscovery:
+  clusterName: ${cluster_name}
+
+fullnameOverride: cluster-autoscaler
+
+rbac:
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: "${aws_irsa}"
+
+podAnnotations: 
+  cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+
+nodeSelector: 
+  eks.amazonaws.com/capacityType: ON_DEMAND

@@ -1,0 +1,98 @@
+---
+# ==============================================================================
+# Role: azure_policy_deploy
+# ==============================================================================
+# Verifies Azure Policy extension deployment to Arc-enabled cluster
+# NOTE: Azure Policy is automatically deployed by Microsoft Defender extension
+# This role only verifies the deployment was successful
+# ==============================================================================
+
+- name: Set Azure Arc cluster name (use EKS cluster name directly)
+  ansible.builtin.set_fact:
+    arc_cluster_name: "{{ cluster_name }}"
+    policy_extension_name: "azurepolicy"
+
+- name: Install Azure CLI k8s-extension extension
+  ansible.builtin.command:
+    cmd: "az extension add --name k8s-extension --upgrade --yes"
+  register: k8s_ext_install
+  changed_when: "'Successfully installed' in k8s_ext_install.stdout or 'already
+    installed' in k8s_ext_install.stdout"
+  failed_when: false
+  environment: "{{ azure_env }}"
+
+- name: Display Azure Policy verification details
+  ansible.builtin.debug:
+    msg:
+      - "Verifying Azure Policy extension (auto-deployed by Defender)"
+      - "Arc Cluster: {{ arc_cluster_name }}"
+      - "Expected Extension Type: microsoft.policyinsights"
+      - "Resource Group: {{ azure_resource_group }}"
+
+# NOTE: Azure Policy extension is automatically deployed by Microsoft Defender
+# The following deployment block is commented out but kept for reference
+# - name: List all extensions to check for existing Policy extension
+#   ansible.builtin.command:
+#     cmd: "az k8s-extension list --cluster-type connectedClusters --cluster-name {{
+#       arc_cluster_name }} --resource-group {{ azure_resource_group }} --output
+#       json"
+#   register: extensions_list
+#   changed_when: false
+#   environment: "{{ azure_env }}"
+#
+# - name: Check if Microsoft.PolicyInsights extension already exists
+#   ansible.builtin.set_fact:
+#     policy_exists: "{{ extensions_list.stdout | from_json |
+#       selectattr('extensionType', 'equalto', 'Microsoft.PolicyInsights') | list
+#       | length > 0 }}"
+#
+# - name: Deploy Azure Policy extension
+#   when: not (policy_exists | bool)
+#   block:
+#     - name: Create Azure Policy extension
+#       ansible.builtin.command:
+#         cmd: "az k8s-extension create --name {{ policy_extension_name }}
+#           --extension-type Microsoft.PolicyInsights --cluster-type
+#           connectedClusters --cluster-name {{ arc_cluster_name }}
+#           --resource-group {{ azure_resource_group }}"
+#       register: policy_deploy
+#       environment: "{{ azure_env }}"
+#       changed_when: policy_deploy.rc == 0
+#       async: 600
+#       poll: 15
+#
+#     - name: Display Azure Policy deployment result
+#       ansible.builtin.debug:
+#         msg: "✓ Azure Policy extension deployed successfully"
+
+- name: Wait for Defender to auto-deploy Policy extension
+  ansible.builtin.pause:
+    seconds: 60
+    prompt: "Waiting for Microsoft Defender to automatically deploy Azure Policy
+      extension..."
+
+- name: Verify Azure Policy extension was auto-deployed by Defender
+  ansible.builtin.command:
+    cmd: "az k8s-extension list --cluster-type connectedClusters --cluster-name {{
+      arc_cluster_name }} --resource-group {{ azure_resource_group }} --query
+      \"[?extensionType=='microsoft.policyinsights']\" --output json"
+  register: policy_status
+  changed_when: false
+  environment: "{{ azure_env }}"
+  retries: 10
+  delay: 20
+  until: policy_status.rc == 0 and (policy_status.stdout | from_json | length > 0)
+
+- name: Parse Azure Policy status
+  ansible.builtin.set_fact:
+    policy_info: "{{ (policy_status.stdout | from_json | first) }}"
+
+- name: Display Azure Policy extension status
+  ansible.builtin.debug:
+    msg:
+      - "Azure Policy Extension Status (auto-deployed by Defender):"
+      - "  Name: {{ policy_info.name }}"
+      - "  Extension Type: {{ policy_info.extensionType }}"
+      - "  Provisioning State: {{ policy_info.provisioningState }}"
+      - "  Install State: {{ policy_info.installState | default('N/A') }}"
+      - "  Auto Upgrade Minor Version: {{ policy_info.autoUpgradeMinorVersion }}"

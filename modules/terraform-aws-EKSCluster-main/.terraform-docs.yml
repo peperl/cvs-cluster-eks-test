@@ -1,0 +1,42 @@
+settings:
+  required: false
+
+content: |-
+  {{ .Header }}
+  {{ include "Intro.md" }}
+
+  # Basic Usage Example
+
+  This example demonstrates deploying an EKS cluster control plane with the minimum required configuration.
+
+  ## Complete Example Files
+
+  ```hcl
+  {{ include "examples/basic/main.tf" }}
+
+  {{ include "examples/basic/variables.tf" }}
+
+  {{ include "examples/basic/outputs.tf" }}
+
+  {{ include "examples/basic/terraform.tf" }}
+
+  {{ include "examples/basic/providers.tf" }}
+
+  {{ include "examples/basic/parameters.auto.tfvars" }}
+
+  {{ include "examples/basic/shared-tags.tf" }}
+  ```
+
+  {{ .Requirements }}
+
+  {{ .Providers }}
+
+  {{ .Modules }}
+
+  {{ .Resources }}
+
+  {{ .Inputs }}
+
+  {{ .Outputs }}
+
+  {{ .Footer }}
