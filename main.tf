@@ -9,6 +9,11 @@ module "eks_cluster" {
   api_ingress_prefix_list_ids              = var.api_ingress_prefix_list_ids
   suffix_override                          = var.suffix_override
   enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions
+  enable_scheduled_node_scaling             = false
+  node_group_instance_type                  = "t3.small"
+  node_group_min_size                       = 1
+  node_group_max_size                       = 1
+  node_group_desired_size                   = 1
 }
 
 output "cluster_name" {

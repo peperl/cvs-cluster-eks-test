@@ -30,6 +30,7 @@ module "eks" {
 
   authentication_mode                      = "API_AND_CONFIG_MAP"
   enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions ? true : false
+  deletion_protection                     = false
   name                                     = local.cluster_name
   kubernetes_version                       = var.k8s_version
   endpoint_private_access                  = true
