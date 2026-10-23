@@ -21,6 +21,12 @@ module "eks" {
     eks-pod-identity-agent = {
       before_compute = true
     }
+    vpc-cni = {
+      before_compute              = true
+      most_recent                 = true
+      resolve_conflicts_on_create = "OVERWRITE"
+      resolve_conflicts_on_update = "OVERWRITE"
+    }
     kube-proxy = {
       resolve_conflicts_on_create = "OVERWRITE"
       resolve_conflicts_on_update = "OVERWRITE"
@@ -30,7 +36,7 @@ module "eks" {
 
   authentication_mode                      = "API_AND_CONFIG_MAP"
   enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions ? true : false
-  deletion_protection                     = false
+  deletion_protection                      = false
   name                                     = local.cluster_name
   kubernetes_version                       = var.k8s_version
   endpoint_private_access                  = true
@@ -149,7 +155,7 @@ resource "aws_iam_role_policy_attachment" "node_scaler_basic" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-resource "aws_lambda_function" "node_scaler" { 
+resource "aws_lambda_function" "node_scaler" {
   count            = var.enable_scheduled_node_scaling ? 1 : 0
   filename         = data.archive_file.node_scaler[0].output_path
   function_name    = "${module.eks.cluster_name}-node-scaler"
