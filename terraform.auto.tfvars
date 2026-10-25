@@ -20,6 +20,8 @@ kms_key_arn = ""
 
 api_ingress_prefix_list_ids = []
 
+endpoint_public_access_cidrs = ["143.105.17.130/32"]
+
 suffix_override = 0
 
 enable_cluster_creator_admin_permissions = true

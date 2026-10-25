@@ -7,6 +7,7 @@ module "eks_cluster" {
   k8s_version                              = var.k8s_version
   kms_key_arn                              = var.kms_key_arn
   api_ingress_prefix_list_ids              = var.api_ingress_prefix_list_ids
+  endpoint_public_access_cidrs             = var.endpoint_public_access_cidrs
   suffix_override                          = var.suffix_override
   enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions
   enable_scheduled_node_scaling            = false

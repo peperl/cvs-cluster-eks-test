@@ -45,6 +45,19 @@ variable "api_ingress_prefix_list_ids" {
   description = "List of prefix list IDs that should be allowed to access the EKS API. Leave empty if no prefix list based API ingress rule is required."
 }
 
+variable "endpoint_public_access_cidrs" {
+  type        = list(string)
+  default     = []
+  description = "IPv4 CIDR blocks allowed to access the public EKS API endpoint. Empty disables public endpoint access."
+
+  validation {
+    condition = alltrue([
+      for cidr in var.endpoint_public_access_cidrs : can(cidrnetmask(cidr)) && cidr != "0.0.0.0/0"
+    ])
+    error_message = "Each public endpoint CIDR must be a valid IPv4 CIDR and must not be 0.0.0.0/0."
+  }
+}
+
 variable "suffix_override" {
   type        = number
   default     = 0

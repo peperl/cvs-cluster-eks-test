@@ -31,6 +31,12 @@ variable "api_ingress_prefix_list_ids" {
   description = "Optional prefix list IDs allowed to access the EKS API."
 }
 
+variable "endpoint_public_access_cidrs" {
+  type        = list(string)
+  default     = []
+  description = "IPv4 CIDR blocks allowed to access the public EKS API endpoint. Empty disables public endpoint access."
+}
+
 variable "suffix_override" {
   type        = number
   default     = 0

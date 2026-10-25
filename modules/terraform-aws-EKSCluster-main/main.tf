@@ -40,7 +40,8 @@ module "eks" {
   name                                     = local.cluster_name
   kubernetes_version                       = var.k8s_version
   endpoint_private_access                  = true
-  endpoint_public_access                   = false
+  endpoint_public_access                   = length(var.endpoint_public_access_cidrs) > 0
+  endpoint_public_access_cidrs             = var.endpoint_public_access_cidrs
 
   create_kms_key = false
   encryption_config = local.eks_kms_key_arn != null ? {
